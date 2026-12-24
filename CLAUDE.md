@@ -108,8 +108,8 @@ Audio jest zapisywane co 10 s w trakcie nagrania, więc przerwane nagranie nie p
 `gchrupala/app-data`: `.github/workflows/dziennik-transcribe.yml` + `.github/scripts/dziennik_transcribe.py`.
 Po każdym zapisie `*/dziennik.json` (push z aplikacji) GitHub Actions przepisuje nagrania modelem Whisper large-v3
 (faster-whisper, CPU, int8, bez VAD — wycinanie ciszy psuło tekst; zdania zmyślone w ciszy są odsiewane; dekodowanie przez ffmpeg) i zapisuje tekst w `dziennik.json` z `transcribedBy: ['server:large-v3']`
-i nowym `updatedAt` — aplikacja przyjmuje go przy synchronizacji (nowsza wersja wygrywa). Pomija wpisy już przepisane
-i poprawione ręcznie (`manual`); zmiana modelu w skrypcie = ponowne przepisanie wszystkich pozostałych.
+i nowym `updatedAt` — aplikacja przyjmuje go przy synchronizacji (nowsza wersja wygrywa). Pomija wpisy już przepisane,
+przepisane w całości na telefonie przez Cohere Nano (`good_on_phone()`; przerwane i puste przepisuje) i poprawione ręcznie (`manual`); zmiana modelu w skrypcie = ponowne przepisanie wszystkich pozostałych.
 Tekst z serwera nigdy nie jest zastępowany transkrypcją z telefonu (`fromServer()` w `js/recorder.js`, `betterServerText()` w `js/sync.js` —
 także gdy lokalna wersja wpisu jest nowsza). Przy konflikcie zapisu ponawia na najnowszym JSON. Commity: `Dziennik: transkrypcja <model> <ISO>`.
 Uruchomienie ręczne (np. dla wszystkich nagrań): Actions → „Dziennik — transkrypcja” → Run workflow.

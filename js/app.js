@@ -1,13 +1,13 @@
-import * as db from './db.js?v=202612241005';
-import { RecordingSession, LANGS, speechSupported, offlineSpeech, isAndroid, METHOD, describeMethods, addMethod, fromServer } from './recorder.js?v=202612241005';
-import { captureContext, backfillContext, describeWeather, windDir, isBusy, groupFragments, samePlace } from './context.js?v=202612241005';
-import * as whisper from './whisper.js?v=202612241005';
-import * as sync from './sync.js?v=202612241005';
-import * as pics from './photos.js?v=202612241005';
-import * as share from './share.js?v=202612241005';
-import { mapHtml, routeMapHtml, renderMaps, placeLink } from './map.js?v=202612241005';
+import * as db from './db.js?v=202612241042';
+import { RecordingSession, LANGS, speechSupported, offlineSpeech, isAndroid, METHOD, describeMethods, addMethod, fromServer } from './recorder.js?v=202612241042';
+import { captureContext, backfillContext, describeWeather, windDir, isBusy, groupFragments, samePlace } from './context.js?v=202612241042';
+import * as whisper from './whisper.js?v=202612241042';
+import * as sync from './sync.js?v=202612241042';
+import * as pics from './photos.js?v=202612241042';
+import * as share from './share.js?v=202612241042';
+import { mapHtml, routeMapHtml, renderMaps, placeLink } from './map.js?v=202612241042';
 
-const APP_VERSION = '202612241005'; // podbijaj skryptem tools/bump-version.sh
+const APP_VERSION = '202612241042'; // podbijaj skryptem tools/bump-version.sh
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1265,7 +1265,7 @@ async function openSettings() {
   html += `<h3>Transkrypcja</h3>
     <p class="muted small">Model na telefonie (działa też bez internetu):</p>
     <div id="whisper-settings"><p class="muted">…</p></div>
-    <p class="muted small">Po synchronizacji nagrania przepisuje jeszcze duży model na GitHubie (Whisper large-v3).</p>
+    <p class="muted small">Nagrania przepisane innym modelem niż Cohere Nano poprawia po synchronizacji duży model na GitHubie (Whisper large-v3).</p>
     <details class="more"><summary>Jak to działa</summary>
       <p>W trakcie nagrania tekst tworzy model na telefonie — pojawia się co ok. 20–30 s, a krótkie nagrania
         są przepisywane dopiero po zakończeniu. ${isAndroid
@@ -1274,7 +1274,7 @@ async function openSettings() {
             ? 'Z internetem najpierw używane jest rozpoznawanie mowy przeglądarki (tekst na żywo); przy braku sieci aplikacja sama przełącza się na model na telefonie.'
             : 'Ta przeglądarka nie ma rozpoznawania mowy na żywo.'}</p>
       <p>Po polsku „Cohere Nano” robi wyraźnie mniej błędów niż Whisper, a liczy podobnie szybko jak „Whisper small”; zajmuje więcej miejsca. Gdyby aplikacja się zamykała, wróć do „small”. Model pobiera się raz i zostaje w pamięci przeglądarki.</p>
-      <p>Na GitHubie każde nowe nagranie przepisuje Whisper large-v3 (GitHub Actions w repozytorium kopii). Tekst przychodzi
+      <p>Nagrania bez transkrypcji, przerwane albo przepisane inaczej niż przez Cohere Nano przepisuje na GitHubie Whisper large-v3 (GitHub Actions w repozytorium kopii). Tekst przychodzi
         po kilku minutach i zastępuje wcześniejszy; transkrypcji poprawionych ręcznie nie zmienia.</p>
       <div id="chrome-offline"></div>
     </details>`;
