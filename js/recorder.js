@@ -1,7 +1,7 @@
 // Nagrywanie dźwięku + równoczesna transkrypcja.
 // Z internetem: rozpoznawanie mowy przeglądarki (na żywo). Bez internetu: Whisper na urządzeniu
 // (dźwięk cięty na ~20–28 s fragmenty w miejscach ciszy, tekst pojawia się z kilkunastosekundowym opóźnieniem).
-import * as whisper from './whisper.js?v=202612240926';
+import * as whisper from './whisper.js?v=202612241005';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -46,7 +46,12 @@ const SPEECH_BLOCK_RMS = 0.02; // to samo dla bloków 0,25 s z AudioWorklet (śr
 const STALL_MS = 8000;     // tyle mowy bez żadnego wyniku = rozpoznawanie nie dostaje dźwięku
 
 // Sposoby powstania transkrypcji (pole `transcribedBy` wpisu), w kolejności pojawienia się.
-const whisperModel = () => (whisper.installedModel() || '').split('whisper-').pop() || 'whisper';
+// `whisper` w nazwach metod = model na urządzeniu (historycznie Whisper, teraz też Cohere Nano).
+const whisperModel = () => {
+  const id = whisper.installedModel() || '';
+  return id.includes('cohere') ? 'cohere-nano' : id.split('whisper-').pop() || 'whisper';
+};
+const modelName = (m) => (m === 'cohere-nano' ? 'Cohere Nano' : `Whisper ${m}`);
 export const METHOD = {
   browser: 'live-browser',                        // na żywo, rozpoznawanie mowy przeglądarki
   device: 'live-device',                          // na żywo, rozpoznawanie Chrome na urządzeniu (processLocally)
@@ -60,8 +65,8 @@ export function describeMethods(list) {
     return {
       'live-browser': 'na żywo (rozpoznawanie przeglądarki)',
       'live-device': 'na żywo (rozpoznawanie na urządzeniu)',
-      'live-whisper': `na żywo (Whisper ${model})`,
-      whisper: `po nagraniu (Whisper ${model})`,
+      'live-whisper': `na żywo (${modelName(model)})`,
+      whisper: `po nagraniu (${modelName(model)})`,
       server: `po nagraniu (Whisper ${model}, GitHub)`, // .github/scripts/dziennik_transcribe.py w app-data
       manual: 'poprawiona ręcznie',
     }[kind] || m;
@@ -215,7 +220,7 @@ export class RecordingSession {
       tick();
 
       if (this.audioCtx.sampleRate === SR16 && this.audioCtx.audioWorklet) {
-        await this.audioCtx.audioWorklet.addModule(new URL('./pcm-worklet.js?v=202612240926', import.meta.url));
+        await this.audioCtx.audioWorklet.addModule(new URL('./pcm-worklet.js?v=202612241005', import.meta.url));
         const node = new AudioWorkletNode(this.audioCtx, 'pcm-capture');
         node.port.onmessage = (e) => this.onPcm(e.data);
         source.connect(node);
@@ -235,7 +240,7 @@ export class RecordingSession {
       this.seg = [];
       this.segLen = 0;
       this.segT = this.elapsed();
-      this.status('whisper', 'Transkrypcja offline (Whisper) — tekst pojawia się co kilkanaście sekund.');
+      this.status('whisper', 'Transkrypcja offline — tekst pojawia się co kilkanaście sekund.');
     } else {
       this.cutSegment();
       this.whisperOn = false;

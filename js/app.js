@@ -1,13 +1,13 @@
-import * as db from './db.js?v=202612240926';
-import { RecordingSession, LANGS, speechSupported, offlineSpeech, isAndroid, METHOD, describeMethods, addMethod, fromServer } from './recorder.js?v=202612240926';
-import { captureContext, backfillContext, describeWeather, windDir, isBusy, groupFragments, samePlace } from './context.js?v=202612240926';
-import * as whisper from './whisper.js?v=202612240926';
-import * as sync from './sync.js?v=202612240926';
-import * as pics from './photos.js?v=202612240926';
-import * as share from './share.js?v=202612240926';
-import { mapHtml, routeMapHtml, renderMaps, placeLink } from './map.js?v=202612240926';
+import * as db from './db.js?v=202612241005';
+import { RecordingSession, LANGS, speechSupported, offlineSpeech, isAndroid, METHOD, describeMethods, addMethod, fromServer } from './recorder.js?v=202612241005';
+import { captureContext, backfillContext, describeWeather, windDir, isBusy, groupFragments, samePlace } from './context.js?v=202612241005';
+import * as whisper from './whisper.js?v=202612241005';
+import * as sync from './sync.js?v=202612241005';
+import * as pics from './photos.js?v=202612241005';
+import * as share from './share.js?v=202612241005';
+import { mapHtml, routeMapHtml, renderMaps, placeLink } from './map.js?v=202612241005';
 
-const APP_VERSION = '202612240926'; // podbijaj skryptem tools/bump-version.sh
+const APP_VERSION = '202612241005'; // podbijaj skryptem tools/bump-version.sh
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -692,8 +692,8 @@ async function renderDetail(id) {
       <h3>Transkrypcja ${langs ? `<span class="muted">(${esc(langs)})</span>` : ''}</h3>
       <textarea id="transcript" rows="4" placeholder="Brak transkrypcji — możesz ją wpisać ręcznie.">${esc(f.transcript)}</textarea>
       <p class="muted small" id="transcribed-by"${f.transcribedBy?.length ? '' : ' hidden'}>Transkrypcja: ${esc(describeMethods(f.transcribedBy))}</p>
-      <p class="transcribing muted" id="transcribing" hidden>⏳ Transkrypcja offline (Whisper) w toku…</p>
-      ${f.audioId && whisper.ready() ? '<button type="button" class="link-btn" id="whisper-btn">🎧 Transkrybuj nagranie offline (Whisper)</button>' : ''}
+      <p class="transcribing muted" id="transcribing" hidden>⏳ Transkrypcja na telefonie w toku…</p>
+      ${f.audioId && whisper.ready() ? '<button type="button" class="link-btn" id="whisper-btn">🎧 Transkrybuj nagranie offline</button>' : ''}
     </section>` : ''}
     <section class="block">
       <h3>Notatki</h3>
@@ -737,7 +737,7 @@ async function renderDetail(id) {
 
   $('#whisper-btn', view)?.addEventListener('click', async () => {
     const cur = await db.getFragment(id);
-    if (cur?.transcript.trim() && !confirm('Zastąpić obecną transkrypcję wynikiem z Whispera?')) return;
+    if (cur?.transcript.trim() && !confirm('Zastąpić obecną transkrypcję nową, zrobioną na telefonie?')) return;
     transcribeFragment(id);
   });
 
@@ -777,7 +777,7 @@ function renderReading(f) {
       <h3>Transkrypcja ${langs ? `<span class="muted">(${esc(langs)})</span>` : ''}</h3>
       <div class="read-text" id="transcript-read">${readHtml(f.transcript, 'Brak transkrypcji.')}</div>
       <p class="muted small" id="transcribed-by"${f.transcribedBy?.length ? '' : ' hidden'}>Transkrypcja: ${esc(describeMethods(f.transcribedBy))}</p>
-      <p class="transcribing muted" id="transcribing" hidden>⏳ Transkrypcja offline (Whisper) w toku…</p>
+      <p class="transcribing muted" id="transcribing" hidden>⏳ Transkrypcja na telefonie w toku…</p>
     </section>` : ''}
     ${f.notes?.trim() || f.kind !== 'audio' ? `<section class="block">
       <h3>Notatki</h3>
@@ -1265,15 +1265,15 @@ async function openSettings() {
   html += `<h3>Transkrypcja</h3>
     <p class="muted small">Model na telefonie (działa też bez internetu):</p>
     <div id="whisper-settings"><p class="muted">…</p></div>
-    <p class="muted small">Po synchronizacji nagrania przepisuje jeszcze dokładniejszy model na GitHubie (Whisper large-v3).</p>
+    <p class="muted small">Po synchronizacji nagrania przepisuje jeszcze duży model na GitHubie (Whisper large-v3).</p>
     <details class="more"><summary>Jak to działa</summary>
-      <p>W trakcie nagrania tekst tworzy model na telefonie (Whisper) — pojawia się co ok. 20–30 s, a krótkie nagrania
+      <p>W trakcie nagrania tekst tworzy model na telefonie — pojawia się co ok. 20–30 s, a krótkie nagrania
         są przepisywane dopiero po zakończeniu. ${isAndroid
           ? 'Na Androidzie rozpoznawanie mowy przeglądarki nie jest używane: nie słyszy mikrofonu w trakcie nagrania i pipa przy każdym starcie.'
           : speechSupported
             ? 'Z internetem najpierw używane jest rozpoznawanie mowy przeglądarki (tekst na żywo); przy braku sieci aplikacja sama przełącza się na model na telefonie.'
             : 'Ta przeglądarka nie ma rozpoznawania mowy na żywo.'}</p>
-      <p>Po polsku „Najdokładniejszy (large-v3-turbo)” jest wyraźnie lepszy niż „Dokładny (small)”, ale liczy wolniej i potrzebuje więcej pamięci. Jeśli telefon nie nadąża albo aplikacja się zamyka, wróć do „small”. Model pobiera się raz i zostaje w pamięci przeglądarki.</p>
+      <p>Po polsku „Cohere Nano” robi wyraźnie mniej błędów niż Whisper, a liczy podobnie szybko jak „Whisper small”; zajmuje więcej miejsca. Gdyby aplikacja się zamykała, wróć do „small”. Model pobiera się raz i zostaje w pamięci przeglądarki.</p>
       <p>Na GitHubie każde nowe nagranie przepisuje Whisper large-v3 (GitHub Actions w repozytorium kopii). Tekst przychodzi
         po kilku minutach i zastępuje wcześniejszy; transkrypcji poprawionych ręcznie nie zmienia.</p>
       <div id="chrome-offline"></div>
@@ -1377,6 +1377,7 @@ async function init() {
   if (!window.isSecureContext) toast('Mikrofon i lokalizacja działają tylko przez HTTPS (lub na localhost).', 10000);
   // Nagrania przerwane (np. zamknięta karta) — audio zapisane do ostatnich 10 s zostaje.
   // Transkrypcja Whispera przerwana zamknięciem aplikacji — powtórz dla całego nagrania.
+  await whisper.dropRetired().catch(() => {});
   const redo = [];
   for (const f of await db.getAllFragments()) {
     if (f.status === 'recording') await db.patchFragment(f.id, { status: 'interrupted' });

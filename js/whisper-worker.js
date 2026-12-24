@@ -1,34 +1,22 @@
-// Web Worker: rozpoznawanie mowy Whisper na urządzeniu (transformers.js + ONNX Runtime: WASM albo WebGPU).
+// Web Worker: rozpoznawanie mowy (Cohere Transcribe Nano, Whisper) na urządzeniu (transformers.js + ONNX Runtime/WASM).
 // Model i pliki WASM trafiają do Cache Storage, biblioteka do cache service workera — potem działa offline.
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+// Wersja 4.4 (na razie `next`) jest potrzebna dla modelu Cohere (cohere_asr_v2).
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0-next.2/dist/transformers.min.js';
 
 env.allowLocalModels = false;
 
 let asr = null;
 let loaded = null;
-let onGpu = false;
-let gpuBroken = false; // błąd GPU w tej sesji — dalej tylko procesor
 
-async function hasGpu() {
-  try { return Boolean(await navigator.gpu?.requestAdapter()); } catch { return false; }
-}
-
-async function load({ model, dtype, gpu }, onProgress) {
+async function load({ model, dtype }, onProgress) {
   if (asr && loaded === model) return asr;
-  if (asr) await Promise.resolve(asr.dispose?.()).catch(() => {});
+  if (asr) await asr.dispose?.();
   asr = null;
-  const create = (device) => pipeline('automatic-speech-recognition', model, { dtype, device, progress_callback: onProgress });
-  // Duży model liczy się na GPU (WebGPU), jeśli się da — na samym procesorze jest ok. 5 razy wolniejszy od small.
-  onGpu = false;
-  if (gpu && !gpuBroken && await hasGpu()) {
-    try {
-      asr = await create('webgpu');
-      onGpu = true;
-    } catch (err) {
-      console.warn('WebGPU nie działa, liczę na procesorze:', err);
-    }
-  }
-  asr ??= await create('wasm');
+  asr = await pipeline('automatic-speech-recognition', model, {
+    dtype,
+    device: 'wasm',
+    progress_callback: onProgress,
+  });
   loaded = model;
   return asr;
 }
@@ -40,19 +28,13 @@ self.onmessage = async ({ data }) => {
       await load(data, (p) => self.postMessage({ id, type: 'progress', progress: p }));
       self.postMessage({ id, type: 'done' });
     } else if (type === 'transcribe') {
+      const pipe = await load(data);
       // Fragmenty ≤ 30 s (dzieli je aplikacja); limit tokenów chroni przed zapętleniem modelu.
-      const run = async () => (await load(data))(data.audio, { language: data.language, task: 'transcribe', max_new_tokens: 224 });
-      let out;
-      try {
-        out = await run();
-      } catch (err) {
-        if (!onGpu) throw err;
-        // GPU zawiodło w trakcie (np. brak pamięci) — jeszcze raz na procesorze.
-        console.warn('Błąd WebGPU, liczę na procesorze:', err);
-        gpuBroken = true;
-        loaded = null;
-        out = await run();
-      }
+      const out = await pipe(data.audio, {
+        language: data.language,
+        max_new_tokens: 224,
+        ...(data.model.includes('whisper') ? { task: 'transcribe' } : {}),
+      });
       self.postMessage({ id, type: 'done', text: (out.text || '').trim() });
     }
   } catch (err) {

@@ -1,21 +1,21 @@
-// Transkrypcja offline: Whisper działający w przeglądarce (Web Worker). Model pobiera się raz, przy internecie.
-// `dtype` = kwantyzacja plików ONNX (domyślnie q8), `gpu` = licz na WebGPU, jeśli jest.
+// Transkrypcja offline: model mowy (Cohere Transcribe Nano albo Whisper) działający w przeglądarce (Web Worker). Model pobiera się raz, przy internecie.
+// `dtype` = kwantyzacja plików ONNX (domyślnie q8), `files` = pliki, po których widać, że model jest pobrany.
 export const MODELS = [
-  { id: 'onnx-community/whisper-large-v3-turbo', name: 'Najdokładniejszy (large-v3-turbo)', size: '≈ 760 MB', note: 'najlepszy po polsku, wolniejszy; wymaga mocnego telefonu', dtype: 'q4', gpu: true },
-  { id: 'onnx-community/whisper-small', name: 'Dokładny (small)', size: '≈ 250 MB', note: 'lżejszy, więcej błędów po polsku' },
-  { id: 'onnx-community/whisper-base', name: 'Szybki (base)', size: '≈ 80 MB', note: 'najwięcej błędów' },
+  { id: 'onnx-community/cohere-transcribe-2.0-nano-ONNX', name: 'Najlepszy (Cohere Nano)', size: '≈ 550 MB', note: 'polecany — najmniej błędów po polsku', dtype: 'q4', files: ['encoder_model_q4.onnx_data', 'decoder_model_merged_q4.onnx_data'] },
+  { id: 'onnx-community/whisper-small', name: 'Średni (Whisper small)', size: '≈ 250 MB', note: 'lżejszy, dużo błędów po polsku' },
+  { id: 'onnx-community/whisper-base', name: 'Mały (Whisper base)', size: '≈ 80 MB', note: 'najwięcej błędów' },
 ];
 export const SAMPLE_RATE = 16000;
 
 const MODEL_KEY = 'dziennik.whisperModel';
 const MODE_KEY = 'dziennik.whisperMode';
 const CACHE_NAME = 'transformers-cache';
-const dtypeOf = (model) => MODELS.find((m) => m.id === model)?.dtype || 'q8';
-const modelParams = (model) => ({ model, dtype: dtypeOf(model), gpu: Boolean(MODELS.find((m) => m.id === model)?.gpu) });
-const modelFiles = (model) => {
-  const suffix = { q8: 'quantized', q4: 'q4' }[dtypeOf(model)];
-  return [`encoder_model_${suffix}.onnx`, `decoder_model_merged_${suffix}.onnx`];
-};
+const WHISPER_FILES = ['encoder_model_quantized.onnx', 'decoder_model_merged_quantized.onnx'];
+const find = (model) => MODELS.find((m) => m.id === model);
+const modelParams = (model) => ({ model, dtype: find(model)?.dtype || 'q8' });
+const modelFiles = (model) => find(model)?.files || WHISPER_FILES;
+// Model z krótkiej wersji aplikacji (grudzień 2026) — na telefonie kończył się błędem.
+const RETIRED = 'onnx-community/whisper-large-v3-turbo';
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -38,7 +38,7 @@ const waiters = new Map();
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./whisper-worker.js?v=202612240926', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./whisper-worker.js?v=202612241005', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
     const w = waiters.get(data.id);
     if (!w) return;
@@ -99,6 +99,21 @@ export async function remove(model) {
   if (installedModel() === model) store.set(MODEL_KEY, null);
   worker?.terminate();
   worker = null;
+}
+
+/** Usuwa wycofany model (także niedokończone pobieranie); jeśli był używany, wraca do innego pobranego. */
+export async function dropRetired() {
+  if (!supported) return;
+  const used = installedModel() === RETIRED;
+  if (used) {
+    let next = null;
+    for (const m of MODELS) if (!next && await isCached(m.id)) next = m.id;
+    store.set(MODEL_KEY, next);
+  }
+  if (await caches.has(CACHE_NAME)) {
+    const cache = await caches.open(CACHE_NAME);
+    for (const k of await cache.keys()) if (k.url.includes(`/${RETIRED}/`)) await cache.delete(k);
+  }
 }
 
 /** Wczytuje model do pamięci z wyprzedzeniem (np. na starcie nagrania). */

@@ -1,5 +1,5 @@
 // Kontekst wpisu: lokalizacja (GPS), nazwa miejsca (Nominatim/OSM) i pogoda (Open-Meteo).
-import { getFragment, getAllFragments, patchFragment, notify } from './db.js?v=202612240926';
+import { getFragment, getAllFragments, patchFragment, notify } from './db.js?v=202612241005';
 
 const busy = new Set();
 export const isBusy = (id) => busy.has(id);

@@ -14,10 +14,10 @@ Prosta aplikacja webowa (PWA) do nagrywania fragmentów raportu z podróży. Ka�
 - nagrywa dźwięk (MediaRecorder) i **jednocześnie** robi transkrypcję w jednym z języków: polski (`pl-PL`),
   hiszpański (`es-ES`), angielski (`en-US`); język można zmienić w trakcie nagrania,
 - **transkrypcja musi działać bez internetu (wymaganie kluczowe).** Z internetem: Web Speech API (na żywo).
-  Bez internetu: Whisper w przeglądarce (transformers.js, Web Worker, WASM) — dźwięk 16 kHz z AudioWorklet
+  Bez internetu: model w przeglądarce (Cohere Transcribe 2 Nano albo Whisper; w kodzie wszystko nazywa się `whisper`; transformers.js, Web Worker, WASM) — dźwięk 16 kHz z AudioWorklet
   jest cięty na fragmenty 18–28 s w miejscach ciszy, tekst pojawia się z opóźnieniem. Przełączanie jest
   automatyczne w trakcie nagrania (błąd `network` → Whisper; rozpoznawanie wraca → Whisper się wyłącza).
-  Opcja „zawsze Whisper” w Ustawieniach. Model (large-v3-turbo ≈760 MB q4 / small ≈250 MB / base ≈80 MB q8; `MODELS` w `js/whisper.js`) pobiera się raz w Ustawieniach
+  Opcja „zawsze Whisper” w Ustawieniach. Model (Cohere Nano ≈550 MB q4, polecany / small ≈250 MB / base ≈80 MB q8; `MODELS` w `js/whisper.js`) pobiera się raz w Ustawieniach
   (Cache Storage `transformers-cache`),
 - automatycznie zapisuje lokalizację (Geolocation API; pierwsza pozycja od razu, potem przez ≤ 30 s `watchPosition`
   podmienia ją na dokładniejszą, aż do ±25 m — `refineLocation()` w `js/context.js`) i — jeśli jest internet — nazwę miejsca (Nominatim/OSM)
@@ -93,7 +93,7 @@ kind ('audio'|'text'), appVersion, autoStopSec, device, langs[], transcript, tra
 `device` = { model, platform, platformVersion, browser, userAgent } (model z `userAgentData.getHighEntropyValues`),
 `appVersion` = wersja aplikacji przy tworzeniu wpisu (diagnostyka), `autoStopSec` = ustawienie końca po ciszy w tym nagraniu.
 `transcribedBy[]` = jak powstał tekst, w kolejności: `live-browser` (na żywo, przeglądarka), `live-device` (na żywo,
-`processLocally`), `live-whisper:<model>` (na żywo, Whisper), `whisper:<model>` (po nagraniu, cały plik; zastępuje
+`processLocally`), `live-whisper:<model>` (na żywo, Whisper), `whisper:<model>` (po nagraniu, na telefonie, `<model>` = `small`, `base`, `cohere-nano`; cały plik; zastępuje
 wcześniejsze), `server:<model>` (po nagraniu na GitHubie, patrz niżej), `manual` (poprawka ręczna); opis w `describeMethods()` (`js/recorder.js`), widoczny w szczegółach i w raporcie MD.
 `transcribing: true` = Whisper kończy w tle (pole tylko do odczytu); po restarcie aplikacji nagranie jest transkrybowane od nowa.
 `attachments` trzyma tylko metadane (`id, kind ('photo'|'document'), name, type, size, preview?`); bloby są w `files`.
@@ -155,8 +155,10 @@ Prawdziwe `SpeechRecognition` w headless Chromium wywraca kartę — zawsze je m
   zwraca `unavailable` — to nie znaczy, że offline nie działa.
 - Whisper nie jest strumieniowy: tekst offline pojawia się co ~20–30 s; na wolnym telefonie (model small)
   może nie nadążać — kolejka kończy się po zatrzymaniu nagrania. Dodatkowo przycisk „Transkrybuj nagranie offline”.
-- Model large-v3-turbo liczy się na WebGPU, a gdy go nie ma albo zawiedzie — na procesorze (WASM), ok. 5× wolniej niż small.
-  Na 4 polskich nagraniach był wyraźnie lepszy od small; medium wypadł nierówno. WebGPU nie był sprawdzony na telefonie.
+- Model Cohere Nano (`onnx-community/cohere-transcribe-2.0-nano-ONNX`, transformers.js 4.4 `next`) liczy się na procesorze (WASM), w tempie
+  zbliżonym do Whisper small. Na 6 nagraniach (4 pl, es, en) był dużo lepszy od small i bliski serwerowemu large-v3. Obsługuje pl, es, en i 11 innych.
+  Drugi dobry kandydat: NVIDIA Parakeet TDT 0.6B v3 (int8 ≈660 MB; nie działa w transformers.js, trzeba osobnej biblioteki, np. parakeet.js).
+  Whisper large-v3-turbo wycofany: na telefonie kończył się błędem (`dropRetired()` w `js/whisper.js` czyści jego pliki).
 - Whisper „halucynuje” na ciszy — ciche fragmenty są pomijane; `max_new_tokens` ogranicza zapętlenia.
 - **Android:** rozpoznawanie mowy przeglądarki nie dostaje dźwięku, gdy aplikacja nagrywa (sprawdzone na telefonie,
   zarówno `start()`, jak i `start(track)`), a każdy jego start pipa (systemowa usługa mowy; strona nie może tego wyłączyć).
