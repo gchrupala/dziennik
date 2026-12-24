@@ -1,7 +1,7 @@
 // Nagrywanie dźwięku + równoczesna transkrypcja.
 // Z internetem: rozpoznawanie mowy przeglądarki (na żywo). Bez internetu: Whisper na urządzeniu
 // (dźwięk cięty na ~20–28 s fragmenty w miejscach ciszy, tekst pojawia się z kilkunastosekundowym opóźnieniem).
-import * as whisper from './whisper.js?v=202611011557';
+import * as whisper from './whisper.js?v=202612240926';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -67,6 +67,9 @@ export function describeMethods(list) {
     }[kind] || m;
   }).join(', ');
 }
+// Tekst z serwera (GitHub) — dokładniejszy niż cokolwiek z telefonu, więc transkrypcja na telefonie go nie zastępuje.
+export const fromServer = (f) => Boolean(f?.transcribedBy?.some((m) => m.startsWith('server:')));
+export const isManual = (f) => Boolean(f?.transcribedBy?.includes(METHOD.manual));
 export const addMethod = (list, m) => [...(list || []).filter((x) => x !== m), m];
 
 const join = (...parts) => parts.map((p) => (p || '').trim()).filter(Boolean).join(' ');
@@ -212,7 +215,7 @@ export class RecordingSession {
       tick();
 
       if (this.audioCtx.sampleRate === SR16 && this.audioCtx.audioWorklet) {
-        await this.audioCtx.audioWorklet.addModule(new URL('./pcm-worklet.js?v=202611011557', import.meta.url));
+        await this.audioCtx.audioWorklet.addModule(new URL('./pcm-worklet.js?v=202612240926', import.meta.url));
         const node = new AudioWorkletNode(this.audioCtx, 'pcm-capture');
         node.port.onmessage = (e) => this.onPcm(e.data);
         source.connect(node);

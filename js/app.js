@@ -1,13 +1,13 @@
-import * as db from './db.js?v=202611011557';
-import { RecordingSession, LANGS, speechSupported, offlineSpeech, isAndroid, METHOD, describeMethods, addMethod } from './recorder.js?v=202611011557';
-import { captureContext, backfillContext, describeWeather, windDir, isBusy, groupFragments, samePlace } from './context.js?v=202611011557';
-import * as whisper from './whisper.js?v=202611011557';
-import * as sync from './sync.js?v=202611011557';
-import * as pics from './photos.js?v=202611011557';
-import * as share from './share.js?v=202611011557';
-import { mapHtml, routeMapHtml, renderMaps, placeLink } from './map.js?v=202611011557';
+import * as db from './db.js?v=202612240926';
+import { RecordingSession, LANGS, speechSupported, offlineSpeech, isAndroid, METHOD, describeMethods, addMethod, fromServer } from './recorder.js?v=202612240926';
+import { captureContext, backfillContext, describeWeather, windDir, isBusy, groupFragments, samePlace } from './context.js?v=202612240926';
+import * as whisper from './whisper.js?v=202612240926';
+import * as sync from './sync.js?v=202612240926';
+import * as pics from './photos.js?v=202612240926';
+import * as share from './share.js?v=202612240926';
+import { mapHtml, routeMapHtml, renderMaps, placeLink } from './map.js?v=202612240926';
 
-const APP_VERSION = '202611011557'; // podbijaj skryptem tools/bump-version.sh
+const APP_VERSION = '202612240926'; // podbijaj skryptem tools/bump-version.sh
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -269,7 +269,8 @@ async function stopRecording() {
     // Rozpoznawanie nic nie dało albo nie dostawało dźwięku — przepisz całe nagranie Whisperem.
     const redo = (r.stalled || !r.transcript.trim()) && r.blob.size && whisper.ready();
     if (r.pending > 0) {
-      r.done.then((transcript) => db.patchFragment(id, { transcript, transcribing: false, transcribedBy: [...r.methods] }))
+      r.done.then((transcript) => db.patchFragment(id, (cur) => (fromServer(cur) ? { transcribing: false }
+        : { transcript, transcribing: false, transcribedBy: [...r.methods] })))
         .then(() => { if (redo) transcribeFragment(id); });
     } else if (redo) transcribeFragment(id);
   } catch (err) {
@@ -623,7 +624,7 @@ function refreshTranscript(f) {
   }
   $('#transcribing').hidden = !busy;
   const btn = $('#whisper-btn');
-  if (btn) btn.hidden = busy;
+  if (btn) btn.hidden = busy || fromServer(f);
 }
 
 // Transkrypcja całego zapisanego nagrania Whisperem (np. nagranie bez internetu, przerwane, zły język).
@@ -633,13 +634,15 @@ async function transcribeFragment(id) {
   transcribingNow.add(id);
   try {
     const f = await db.getFragment(id);
-    const file = f?.audioId && await db.getFile(f.audioId);
+    const file = f?.audioId && !fromServer(f) && await db.getFile(f.audioId);
     if (!file) return;
     await db.patchFragment(id, { transcribing: true });
     const audio = await whisper.decodeBlob(file.blob);
     const text = await whisper.transcribeLong(audio, f.langs?.[0] || lang);
     // Tekst z całego nagrania zastępuje poprzedni, więc i sposób jest tylko ten jeden.
-    await db.patchFragment(id, { transcript: text, transcribing: false, transcribedBy: text ? [METHOD.afterWhisper()] : [] });
+    // Tekst z serwera, który przyszedł w międzyczasie, zostaje.
+    await db.patchFragment(id, (cur) => (fromServer(cur) ? { transcribing: false }
+      : { transcript: text, transcribing: false, transcribedBy: text ? [METHOD.afterWhisper()] : [] }));
   } catch (err) {
     await db.patchFragment(id, { transcribing: false });
     toast(`Transkrypcja offline nie powiodła się: ${err.message}`);
@@ -1262,7 +1265,7 @@ async function openSettings() {
   html += `<h3>Transkrypcja</h3>
     <p class="muted small">Model na telefonie (działa też bez internetu):</p>
     <div id="whisper-settings"><p class="muted">…</p></div>
-    <p class="muted small">Po synchronizacji nagrania przepisuje jeszcze dokładniejszy model na GitHubie (Whisper large-v3-turbo).</p>
+    <p class="muted small">Po synchronizacji nagrania przepisuje jeszcze dokładniejszy model na GitHubie (Whisper large-v3).</p>
     <details class="more"><summary>Jak to działa</summary>
       <p>W trakcie nagrania tekst tworzy model na telefonie (Whisper) — pojawia się co ok. 20–30 s, a krótkie nagrania
         są przepisywane dopiero po zakończeniu. ${isAndroid
@@ -1270,8 +1273,8 @@ async function openSettings() {
           : speechSupported
             ? 'Z internetem najpierw używane jest rozpoznawanie mowy przeglądarki (tekst na żywo); przy braku sieci aplikacja sama przełącza się na model na telefonie.'
             : 'Ta przeglądarka nie ma rozpoznawania mowy na żywo.'}</p>
-      <p>Model „Dokładny (small)” jest wyraźnie lepszy po polsku niż „Szybki (base)”. Model pobiera się raz i zostaje w pamięci przeglądarki.</p>
-      <p>Na GitHubie każde nowe nagranie przepisuje Whisper large-v3-turbo (GitHub Actions w repozytorium kopii). Tekst przychodzi
+      <p>Po polsku „Najdokładniejszy (large-v3-turbo)” jest wyraźnie lepszy niż „Dokładny (small)”, ale liczy wolniej i potrzebuje więcej pamięci. Jeśli telefon nie nadąża albo aplikacja się zamyka, wróć do „small”. Model pobiera się raz i zostaje w pamięci przeglądarki.</p>
+      <p>Na GitHubie każde nowe nagranie przepisuje Whisper large-v3 (GitHub Actions w repozytorium kopii). Tekst przychodzi
         po kilku minutach i zastępuje wcześniejszy; transkrypcji poprawionych ręcznie nie zmienia.</p>
       <div id="chrome-offline"></div>
     </details>`;

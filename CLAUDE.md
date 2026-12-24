@@ -17,7 +17,7 @@ Prosta aplikacja webowa (PWA) do nagrywania fragmentów raportu z podróży. Ka�
   Bez internetu: Whisper w przeglądarce (transformers.js, Web Worker, WASM) — dźwięk 16 kHz z AudioWorklet
   jest cięty na fragmenty 18–28 s w miejscach ciszy, tekst pojawia się z opóźnieniem. Przełączanie jest
   automatyczne w trakcie nagrania (błąd `network` → Whisper; rozpoznawanie wraca → Whisper się wyłącza).
-  Opcja „zawsze Whisper” w Ustawieniach. Model (base ≈80 MB / small ≈250 MB, q8) pobiera się raz w Ustawieniach
+  Opcja „zawsze Whisper” w Ustawieniach. Model (large-v3-turbo ≈760 MB q4 / small ≈250 MB / base ≈80 MB q8; `MODELS` w `js/whisper.js`) pobiera się raz w Ustawieniach
   (Cache Storage `transformers-cache`),
 - automatycznie zapisuje lokalizację (Geolocation API; pierwsza pozycja od razu, potem przez ≤ 30 s `watchPosition`
   podmienia ją na dokładniejszą, aż do ±25 m — `refineLocation()` w `js/context.js`) i — jeśli jest internet — nazwę miejsca (Nominatim/OSM)
@@ -106,10 +106,12 @@ Audio jest zapisywane co 10 s w trakcie nagrania, więc przerwane nagranie nie p
 ## Transkrypcja na GitHubie (repo app-data)
 
 `gchrupala/app-data`: `.github/workflows/dziennik-transcribe.yml` + `.github/scripts/dziennik_transcribe.py`.
-Po każdym zapisie `*/dziennik.json` (push z aplikacji) GitHub Actions przepisuje nagrania modelem Whisper large-v3-turbo
-(faster-whisper, CPU, int8, VAD; dekodowanie przez ffmpeg) i zapisuje tekst w `dziennik.json` z `transcribedBy: ['server:large-v3-turbo']`
+Po każdym zapisie `*/dziennik.json` (push z aplikacji) GitHub Actions przepisuje nagrania modelem Whisper large-v3
+(faster-whisper, CPU, int8, bez VAD — wycinanie ciszy psuło tekst; zdania zmyślone w ciszy są odsiewane; dekodowanie przez ffmpeg) i zapisuje tekst w `dziennik.json` z `transcribedBy: ['server:large-v3']`
 i nowym `updatedAt` — aplikacja przyjmuje go przy synchronizacji (nowsza wersja wygrywa). Pomija wpisy już przepisane
-i poprawione ręcznie (`manual`). Przy konflikcie zapisu ponawia na najnowszym JSON. Commity: `Dziennik: transkrypcja <model> <ISO>`.
+i poprawione ręcznie (`manual`); zmiana modelu w skrypcie = ponowne przepisanie wszystkich pozostałych.
+Tekst z serwera nigdy nie jest zastępowany transkrypcją z telefonu (`fromServer()` w `js/recorder.js`, `betterServerText()` w `js/sync.js` —
+także gdy lokalna wersja wpisu jest nowsza). Przy konflikcie zapisu ponawia na najnowszym JSON. Commity: `Dziennik: transkrypcja <model> <ISO>`.
 Uruchomienie ręczne (np. dla wszystkich nagrań): Actions → „Dziennik — transkrypcja” → Run workflow.
 
 ## Konwencje
@@ -153,6 +155,8 @@ Prawdziwe `SpeechRecognition` w headless Chromium wywraca kartę — zawsze je m
   zwraca `unavailable` — to nie znaczy, że offline nie działa.
 - Whisper nie jest strumieniowy: tekst offline pojawia się co ~20–30 s; na wolnym telefonie (model small)
   może nie nadążać — kolejka kończy się po zatrzymaniu nagrania. Dodatkowo przycisk „Transkrybuj nagranie offline”.
+- Model large-v3-turbo liczy się na WebGPU, a gdy go nie ma albo zawiedzie — na procesorze (WASM), ok. 5× wolniej niż small.
+  Na 4 polskich nagraniach był wyraźnie lepszy od small; medium wypadł nierówno. WebGPU nie był sprawdzony na telefonie.
 - Whisper „halucynuje” na ciszy — ciche fragmenty są pomijane; `max_new_tokens` ogranicza zapętlenia.
 - **Android:** rozpoznawanie mowy przeglądarki nie dostaje dźwięku, gdy aplikacja nagrywa (sprawdzone na telefonie,
   zarówno `start()`, jak i `start(track)`), a każdy jego start pipa (systemowa usługa mowy; strona nie może tego wyłączyć).

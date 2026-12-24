@@ -1,14 +1,21 @@
 // Transkrypcja offline: Whisper działający w przeglądarce (Web Worker). Model pobiera się raz, przy internecie.
+// `dtype` = kwantyzacja plików ONNX (domyślnie q8), `gpu` = licz na WebGPU, jeśli jest.
 export const MODELS = [
-  { id: 'onnx-community/whisper-small', name: 'Dokładny (small)', size: '≈ 250 MB', note: 'polecany' },
-  { id: 'onnx-community/whisper-base', name: 'Szybki (base)', size: '≈ 80 MB', note: 'więcej błędów' },
+  { id: 'onnx-community/whisper-large-v3-turbo', name: 'Najdokładniejszy (large-v3-turbo)', size: '≈ 760 MB', note: 'najlepszy po polsku, wolniejszy; wymaga mocnego telefonu', dtype: 'q4', gpu: true },
+  { id: 'onnx-community/whisper-small', name: 'Dokładny (small)', size: '≈ 250 MB', note: 'lżejszy, więcej błędów po polsku' },
+  { id: 'onnx-community/whisper-base', name: 'Szybki (base)', size: '≈ 80 MB', note: 'najwięcej błędów' },
 ];
 export const SAMPLE_RATE = 16000;
 
 const MODEL_KEY = 'dziennik.whisperModel';
 const MODE_KEY = 'dziennik.whisperMode';
 const CACHE_NAME = 'transformers-cache';
-const MODEL_FILES = ['encoder_model_quantized.onnx', 'decoder_model_merged_quantized.onnx'];
+const dtypeOf = (model) => MODELS.find((m) => m.id === model)?.dtype || 'q8';
+const modelParams = (model) => ({ model, dtype: dtypeOf(model), gpu: Boolean(MODELS.find((m) => m.id === model)?.gpu) });
+const modelFiles = (model) => {
+  const suffix = { q8: 'quantized', q4: 'q4' }[dtypeOf(model)];
+  return [`encoder_model_${suffix}.onnx`, `decoder_model_merged_${suffix}.onnx`];
+};
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -31,7 +38,7 @@ const waiters = new Map();
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./whisper-worker.js?v=202611011557', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./whisper-worker.js?v=202612240926', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
     const w = waiters.get(data.id);
     if (!w) return;
@@ -61,7 +68,7 @@ function call(msg, { onProgress, transfer } = {}) {
 export async function isCached(model) {
   try {
     const keys = await (await caches.open(CACHE_NAME)).keys();
-    return MODEL_FILES.every((f) => keys.some((k) => k.url.includes(`/${model}/`) && k.url.endsWith(f)));
+    return modelFiles(model).every((f) => keys.some((k) => k.url.includes(`/${model}/`) && k.url.endsWith(f)));
   } catch {
     return false;
   }
@@ -70,7 +77,7 @@ export async function isCached(model) {
 /** Pobiera model (z postępem 0..1) i ustawia go jako aktywny. */
 export async function install(model, onProgress) {
   const files = new Map();
-  await call({ type: 'load', model }, {
+  await call({ type: 'load', ...modelParams(model) }, {
     onProgress: (p) => {
       if (p.status !== 'progress' || !p.total) return;
       files.set(p.file, [p.loaded, p.total]);
@@ -96,7 +103,7 @@ export async function remove(model) {
 
 /** Wczytuje model do pamięci z wyprzedzeniem (np. na starcie nagrania). */
 export function warmUp() {
-  if (ready()) queue = queue.then(() => call({ type: 'load', model: installedModel() })).catch(() => {});
+  if (ready()) queue = queue.then(() => call({ type: 'load', ...modelParams(installedModel()) })).catch(() => {});
 }
 
 let queue = Promise.resolve();
@@ -106,7 +113,7 @@ export function transcribe(audio, lang) {
   const model = installedModel();
   if (!model) return Promise.reject(new Error('Brak pobranego modelu Whisper'));
   const job = queue.then(() => call(
-    { type: 'transcribe', model, audio, language: lang.slice(0, 2) },
+    { type: 'transcribe', ...modelParams(model), audio, language: lang.slice(0, 2) },
     { transfer: [audio.buffer] },
   )).then((r) => r.text);
   queue = job.catch(() => {});

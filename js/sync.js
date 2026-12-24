@@ -1,9 +1,9 @@
 // Kopia i synchronizacja z repozytorium GitHub (domyślnie gchrupala/app-data) przez REST API.
 // Układ w repo (jak w innych aplikacjach): <profil>/dziennik.json (wszystkie wpisy, metadane),
 // <profil>/dziennik.md (czytelny raport), <profil>/dziennik/<data>_<id>/<pliki> (nagrania, zdjęcia, dokumenty).
-import * as db from './db.js?v=202611011557';
-import { describeWeather, groupFragments } from './context.js?v=202611011557';
-import { describeMethods } from './recorder.js?v=202611011557';
+import * as db from './db.js?v=202612240926';
+import { describeWeather, groupFragments } from './context.js?v=202612240926';
+import { describeMethods, fromServer, isManual } from './recorder.js?v=202612240926';
 
 const K = { token: 'dziennik.gh.token', repo: 'dziennik.gh.repo', profile: 'dziennik.gh.profile', last: 'dziennik.gh.last', deleted: 'dziennik.deleted', purge: 'dziennik.gh.purge' };
 const ls = {
@@ -174,6 +174,10 @@ function bodyLines(f) {
 }
 
 // ---------- synchronizacja ----------
+// W repo jest tekst z serwera, którego telefon nie ma, a lokalnego nikt nie poprawiał ręcznie.
+const betterServerText = (remote, local) => fromServer(remote) && !isManual(local)
+  && remote.transcribedBy.join() !== (local.transcribedBy || []).join();
+
 /**
  * Dwukierunkowa: pobiera wpisy z repo (nowsza wersja wygrywa), wysyła brakujące pliki,
  * zapisuje dziennik.json i dziennik.md (tylko gdy coś się zmieniło).
@@ -208,6 +212,10 @@ async function runSync(attempt = 0) {
       if (!local || rf.updatedAt > local.updatedAt) {
         const { files, ...meta } = rf;
         await db.putFragment({ ...meta, attachments: meta.attachments || [], transcribing: false });
+      } else if (betterServerText(rf, local)) {
+        // Lokalna wersja jest nowsza (np. notatka, transkrypcja na telefonie), ale tekst z serwera ma pierwszeństwo.
+        await db.patchFragment(rf.id, (cur) => (betterServerText(rf, cur)
+          ? { transcript: rf.transcript, transcribedBy: rf.transcribedBy, transcribing: false } : {}));
       }
       for (const file of rf.files || []) {
         if (await db.getFile(file.id)) continue;
